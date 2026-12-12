@@ -18,8 +18,8 @@ settings:
   SWIFT_VERSION: "5.0"
   TARGETED_DEVICE_FAMILY: "1,2"
   GENERATE_INFOPLIST_FILE: YES
-  MARKETING_VERSION: "0.3.4"
-  CURRENT_PROJECT_VERSION: "12"
+  MARKETING_VERSION: "0.3.5"
+  CURRENT_PROJECT_VERSION: "13"
 packages:
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm

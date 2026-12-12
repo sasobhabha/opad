@@ -3162,6 +3162,8 @@ final class ShellApp: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         // Compile (or look up) the ad/popup rule list before the first Web tile loads.
         ContentBlockerStore.shared.prepare()
+        // BGTaskScheduler rejects (and aborts on) any request whose identifier is not registered yet.
+        OnDeviceLinuxBackgroundTasks.register()
         return true
     }
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {

@@ -218,12 +218,35 @@ final class OnDeviceLinuxPTYBroker: @unchecked Sendable {
     }
 }
 
+/// Registers On-Device Linux's `BGTaskScheduler` identifiers once, at launch.
+///
+/// `BGTaskScheduler.submitTaskRequest` raises an Objective-C exception (which Swift cannot catch)
+/// when the identifier has no registered launch handler, which aborts the app, so every
+/// submission is also gated on `isRegistered`.
+enum OnDeviceLinuxBackgroundTasks {
+    static let continuedTaskIdentifier = "org.omarchypad.linux.continued"
+
+    private(set) static var isRegistered = false
+
+    static func register() {
+        guard !isRegistered else { return }
+        isRegistered = BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: continuedTaskIdentifier,
+            using: nil
+        ) { task in
+            // The disk flush this request covers has already finished by submission time.
+            task.setTaskCompleted(success: true)
+        }
+        ServiceLog.write("on-device-linux continued-processing registered=\(isRegistered)")
+    }
+}
+
 /// Lazy-loaded controller for OPad's in-process MIT TinyEMU (`riscv64`) + BSD `libslirp` Linux runtime.
 /// Zero VM RAM is allocated until `start(...)` or `openTerminalSession(...)` is explicitly invoked.
 /// Multiple OPad Terminal tiles share 1 running VM over `OnDeviceLinuxPTYBroker` (zero extra VM RAM).
 @MainActor
 final class OnDeviceLinuxController: ObservableObject {
-    static let continuedTaskIdentifier = "org.omarchypad.linux.continued"
+    static let continuedTaskIdentifier = OnDeviceLinuxBackgroundTasks.continuedTaskIdentifier
 
     enum State: Equatable {
         case stopped
@@ -1009,14 +1032,18 @@ final class OnDeviceLinuxController: ObservableObject {
 
     private func scheduleGracefulPause() {
         endFlushBackgroundTask()
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), OnDeviceLinuxBackgroundTasks.isRegistered {
             let req = BGContinuedProcessingTaskRequest(
                 identifier: Self.continuedTaskIdentifier,
                 title: "OPad On-Device Linux",
                 subtitle: "Flushing VM disk before pausing"
             )
             req.strategy = .fail
-            try? BGTaskScheduler.shared.submit(req)
+            do {
+                try BGTaskScheduler.shared.submit(req)
+            } catch {
+                ServiceLog.write("on-device-linux continued-processing submit failed: \(error.localizedDescription)")
+            }
         }
         flushBackgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "opad.linux.flush") { [weak self] in
             Task { @MainActor in
