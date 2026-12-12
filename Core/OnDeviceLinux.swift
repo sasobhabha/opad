@@ -46,8 +46,8 @@ enum OnDeviceLinux {
         UInt32(min(max(raw, Int(minRAMMiB)), Int(maxRAMMiB)))
     }
 
-    static let defaultReleaseTag = "on-device-linux-v5"
-    static let latestBundleVersion = "0.5.0"
+    static let defaultReleaseTag = "on-device-linux-v4"
+    static let latestBundleVersion = "0.4.0"
     /// Repo that hosts the runtime bundle release assets (must be one we can publish to).
     static let bundleRepoSlug = "sasobhabha/opad"
     static let defaultManifestURLString = "https://github.com/\(bundleRepoSlug)/releases/download/\(defaultReleaseTag)/manifest.json"
