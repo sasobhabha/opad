@@ -3197,7 +3197,16 @@ final class ShellScene: UIResponder, UIWindowSceneDelegate {
     func sceneWillResignActive(_ scene: UIScene) {
         (window as? ShellWindow)?.manager?.flushDeskPersistence(sync: false)
         (window as? ShellWindow)?.manager?.screenRecorder.stop()
-        (window as? ShellWindow)?.manager?.onDeviceLinux.handleWillResignActive()
+        // One window resigning (external display, a second scene) must not freeze the shared
+        // on-device VM while another window is still on screen.
+        let anotherSceneActive = UIApplication.shared.connectedScenes.contains {
+            $0 !== scene && $0.activationState == .foregroundActive
+        }
+        if anotherSceneActive {
+            ServiceLog.write("on-device-linux vm pause skipped: another scene is still foreground-active")
+        } else {
+            (window as? ShellWindow)?.manager?.onDeviceLinux.handleWillResignActive()
+        }
         WaybarPower.shared.sceneActive(scene, false)
         (window as? ShellWindow)?.resetModifiers()
         HardwareDictationMonitor.shared.reset()

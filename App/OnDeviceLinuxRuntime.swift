@@ -318,6 +318,12 @@ final class OnDeviceLinuxController: ObservableObject {
     private var hvcBootBytes: [UInt8] = []
     /// Pokes the console with a newline if the guest's first prompt marker never arrives.
     private var bootProbeTask: Task<Void, Never>?
+    private var consoleByteCount = 0
+    private var firstConsoleChunkLogged = false
+    /// Port/token of the live mux broker, so a late probe can bootstrap without a prompt marker.
+    private var activeMuxPort: UInt16 = 0
+    private var activeMuxToken = ""
+    private var activeDiskURL: URL?
     private var nextSessionID: UInt32 = 1
     private var sessions: [UInt32: TerminalSessionEntry] = [:]
     private var latestHosts: [Host] = []
@@ -513,9 +519,13 @@ final class OnDeviceLinuxController: ObservableObject {
         pyFallbackSent = false
         activeMuxKind = .unknown
         hvcBootBytes.removeAll()
+        consoleByteCount = 0
+        firstConsoleChunkLogged = false
 
         let broker = OnDeviceLinuxPTYBroker()
         let port = try broker.start()
+        activeMuxPort = port
+        activeMuxToken = broker.authToken
         broker.onAuthenticated = { [weak self] in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -566,6 +576,7 @@ final class OnDeviceLinuxController: ObservableObject {
             },
             onExit: { [weak self] code, err in
                 guard let self else { return }
+                ServiceLog.write("on-device-linux vm exited code=\(code) err=\(err ?? "-") consoleBytes=\(self.consoleByteCount)")
                 self.cancelBootProbes()
                 self.muxReady = false
                 let pending = Array(self.sessions.values)
@@ -613,13 +624,72 @@ final class OnDeviceLinuxController: ObservableObject {
     private func beginBootProbes() {
         bootProbeTask?.cancel()
         bootProbeTask = Task { @MainActor [weak self] in
-            for delay in [6, 6, 10, 15, 30] {
+            var elapsed = 0
+            var lastCount = 0
+            var injectedBlind = false
+            // Keep sampling after the blind bootstrap: the run is the only record of how far the
+            // guest got, so stopping at the injection would hide exactly what we need to see.
+            for (index, delay) in [4, 4, 4, 4, 4, 6, 10, 14, 20, 30, 30, 30, 30].enumerated() {
                 try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
-                guard let self, !Task.isCancelled, !self.muxBootstrapped else { return }
-                self.writeStdin([0x0A])
-                ServiceLog.write("on-device-linux boot probe: no prompt marker yet, sent newline")
+                guard let self, !Task.isCancelled, !self.muxReady else { return }
+                elapsed += delay
+                let wrote = self.writeStdin([0x0A])
+                let count = self.consoleByteCount
+                ServiceLog.write("on-device-linux boot probe #\(index + 1) t=\(elapsed)s wrote=\(wrote) consoleBytes=\(count) delta=\(count - lastCount) paused=\(self.isPaused) app=\(Self.appStateName()) mux=\(self.muxBootstrapped) disk=\(self.activeDiskStamp()) tail=\(Self.escapedTail(self.hvcBootBytes))")
+                lastCount = count
+                // The guest may be up with the console detachable (or paused mid-boot). The mux
+                // bootstrap is a plain shell line, so inject it blind once the boot window has
+                // clearly passed instead of leaving the terminal blank forever.
+                if !injectedBlind, elapsed >= 20, !self.muxBootstrapped, self.activeMuxPort != 0, !self.activeMuxToken.isEmpty {
+                    injectedBlind = true
+                    self.muxBootstrapped = true
+                    let cmd = OnDeviceLinuxProvisioner.bootstrapCommand(port: self.activeMuxPort, token: self.activeMuxToken)
+                    let blind = self.writeStdin(Array(cmd.utf8))
+                    ServiceLog.write("on-device-linux pty-mux bootstrap injected blind after \(elapsed)s (no prompt marker) wrote=\(blind)/\(cmd.utf8.count)")
+                }
+            }
+            ServiceLog.write("on-device-linux boot probes exhausted: consoleBytes=\(self?.consoleByteCount ?? -1) muxReady=\(self?.muxReady ?? false)")
+        }
+    }
+
+    /// Foreground state makes a stalled probe explainable: a suspended app freezes these timers
+    /// and the VM thread with them, which otherwise looks like a hung guest.
+    private static func appStateName() -> String {
+        switch UIApplication.shared.applicationState {
+        case .active: return "active"
+        case .inactive: return "inactive"
+        case .background: return "background"
+        @unknown default: return "unknown"
+        }
+    }
+
+    private var isPaused: Bool {
+        if case .paused = state { return true }
+        return false
+    }
+
+    /// Disk modification time is the cheapest host-side proof that the guest is executing:
+    /// `opad-init` writes during boot, so a frozen mtime means the VM thread is not running.
+    private func activeDiskStamp() -> String {
+        guard let url = activeDiskURL else { return "-" }
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let date = attrs[.modificationDate] as? Date else { return "-" }
+        return String(Int(date.timeIntervalSince1970))
+    }
+
+    private static func escapedTail(_ bytes: [UInt8], limit: Int = 160) -> String {
+        guard !bytes.isEmpty else { return "-" }
+        var out = ""
+        for byte in bytes.suffix(limit) {
+            switch byte {
+            case 0x0A: out += "\\n"
+            case 0x0D: out += "\\r"
+            case 0x1B: out += "\\e"
+            case 0x20...0x7E: out.append(Character(UnicodeScalar(byte)))
+            default: out += "."
             }
         }
+        return out
     }
 
     private func cancelBootProbes() {
@@ -628,6 +698,11 @@ final class OnDeviceLinuxController: ObservableObject {
     }
 
     private func handleHvcBootOutput(_ bytes: [UInt8], port: UInt16, token: String) {
+        consoleByteCount += bytes.count
+        if !firstConsoleChunkLogged {
+            firstConsoleChunkLogged = true
+            ServiceLog.write("on-device-linux console first bytes n=\(bytes.count) first=\(Self.escapedTail(bytes))")
+        }
         guard !muxReady else { return }
         hvcBootBytes.append(contentsOf: bytes)
         if hvcBootBytes.count > 8192 {
@@ -836,15 +911,17 @@ final class OnDeviceLinuxController: ObservableObject {
         self.handle = startedHandle
         self.retainedCallbackBox = retained
         self.activeProfile = bundle.profile
+        self.activeDiskURL = bundle.diskURL
         self.state = .running(profile: bundle.profile)
-        ServiceLog.write("on-device-linux started profile=\(bundle.profile) ramMiB=\(effectiveRAM) tag=\(bundle.sharedTag)")
+        ServiceLog.write("on-device-linux started profile=\(bundle.profile) ramMiB=\(effectiveRAM) tag=\(bundle.sharedTag) disk=\(bundle.diskURL?.lastPathComponent ?? "-")")
     }
 
-    func writeStdin(_ bytes: [UInt8]) {
-        guard let handle, !bytes.isEmpty else { return }
-        bytes.withUnsafeBufferPointer { buf in
-            guard let base = buf.baseAddress else { return }
-            _ = opad_temu_write_stdin(handle, base, buf.count)
+    @discardableResult
+    func writeStdin(_ bytes: [UInt8]) -> Int {
+        guard let handle, !bytes.isEmpty else { return 0 }
+        return bytes.withUnsafeBufferPointer { buf in
+            guard let base = buf.baseAddress else { return 0 }
+            return Int(opad_temu_write_stdin(handle, base, buf.count))
         }
     }
 
@@ -857,12 +934,14 @@ final class OnDeviceLinuxController: ObservableObject {
         guard let handle, let profile = activeProfile else { return }
         opad_temu_pause(handle)
         state = .paused(profile: profile)
+        ServiceLog.write("on-device-linux vm paused consoleBytes=\(consoleByteCount) muxReady=\(muxReady)")
     }
 
     func resume() {
         guard let handle, let profile = activeProfile else { return }
         opad_temu_resume(handle)
         state = .running(profile: profile)
+        ServiceLog.write("on-device-linux vm resumed consoleBytes=\(consoleByteCount) muxReady=\(muxReady)")
     }
 
     private func stopVMOnly() {
@@ -902,6 +981,8 @@ final class OnDeviceLinuxController: ObservableObject {
         guard handle != nil, isRunning else { return }
         if !keepAliveInBackground {
             pause()
+        } else {
+            ServiceLog.write("on-device-linux scene resigned, keepalive keeps vm running")
         }
     }
 
@@ -922,9 +1003,8 @@ final class OnDeviceLinuxController: ObservableObject {
         isBackgrounded = false
         backgroundKeeper.stop()
         endFlushBackgroundTask()
-        if case .paused = state {
-            resume()
-        }
+        guard isPaused else { return }
+        resume()
     }
 
     private func scheduleGracefulPause() {
