@@ -184,6 +184,8 @@ struct QuickKeys: View {
     private let inputs = Notification.Name("opad.quickTerminalInput")
     private var control: Bool { keyboard.stickyControl }
     private var option: Bool { keyboard.stickyOption }
+    /// Paste belongs to terminal surfaces only; the key dims when the focused tile has no session to write to.
+    private var isTerminalFocused: Bool { wm.currentTile?.kind.isTerminalSurface == true }
     var body: some View {
         if !keyboard.attached {
             HStack(spacing: 0) {
@@ -192,6 +194,16 @@ struct QuickKeys: View {
                 modifier("CTRL", active: control) { keyboard.stickyControl.toggle() }
                 modifier("OPT", active: option) { keyboard.stickyOption.toggle() }
                 ForEach([QuickKey.left, .down, .up, .right], id: \.self) { key($0) }
+                Button { command("terminal-paste") } label: {
+                    Image(systemName: "doc.on.clipboard")
+                        .frame(width: 44, height: 36)
+                        .foregroundStyle(Color(wm.theme.fg))
+                        .contentShape(Rectangle())
+                }
+                .disabled(!isTerminalFocused)
+                .opacity(isTerminalFocused ? 1 : 0.4)
+                .accessibilityLabel("Paste from clipboard")
+                .accessibilityIdentifier("quick-keys-paste")
                 Button { keyboard.toggleSoftKeyboard() } label: {
                     Image(systemName: keyboard.softKeyboardRequested ? "keyboard.chevron.compact.down" : "keyboard")
                         .frame(width: 44, height: 36)

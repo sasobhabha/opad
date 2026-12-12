@@ -172,6 +172,8 @@ struct CompactQuickKeys: View {
     private var t: Theme { wm.theme }
     private var control: Bool { keyboard.stickyControl }
     private var option: Bool { keyboard.stickyOption }
+    /// Paste belongs to terminal surfaces only; the key dims when the focused tile has no session to write to.
+    private var isTerminalFocused: Bool { wm.currentTile?.kind.isTerminalSurface == true }
 
     private struct KeySpec: Identifiable {
         let id: String
@@ -210,6 +212,17 @@ struct CompactQuickKeys: View {
                     }
                     .padding(.horizontal, 4)
                 }
+                Button { runAction("terminal-paste") } label: {
+                    Image(systemName: "doc.on.clipboard")
+                        .frame(width: 36, height: CompactLayout.quickKeysHeight)
+                        .foregroundStyle(Color(t.fg))
+                        .background(Color(t.surface))
+                        .contentShape(Rectangle())
+                }
+                .disabled(!isTerminalFocused)
+                .opacity(isTerminalFocused ? 1 : 0.4)
+                .accessibilityLabel("Paste from clipboard")
+                .accessibilityIdentifier("quick-keys-paste")
                 Button { keyboard.toggleSoftKeyboard() } label: {
                     Image(systemName: keyboard.softKeyboardRequested ? "keyboard.chevron.compact.down" : "keyboard")
                         .frame(width: 36, height: CompactLayout.quickKeysHeight)
