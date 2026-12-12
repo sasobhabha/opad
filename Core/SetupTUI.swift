@@ -519,7 +519,7 @@ enum SetupTUIItem: Int, CaseIterable, Equatable, Sendable {
         case .universalClipboard: return "Sync text & images (opad-clip)"
         case .ipadKeyboard:     return "Optional hardware keyboard tweaks"
         case .sshHost:          return "Connect your Linux/Mac box"
-        case .onDeviceLinux:    return "Alpine 3.25 + Codex (~71 MB)"
+        case .onDeviceLinux:    return "Arch Linux + Codex (~380 MB)"
         case .shareFiles:       return "Mount iPad via WebDAV (:8490)"
         case .guidedAccess:     return "Lock out iPadOS swipe bars"
         case .theme:            return "Pick from 24 Omarchy themes"
@@ -671,7 +671,7 @@ struct SetupTUIStatus: Equatable, Sendable {
             case .downloading(let pct):
                 return .pending("\(min(99, max(0, pct)))%")
             case .notInstalled:
-                return .guide("~71 MB")
+                return .guide("~380 MB")
             }
         case .shareFiles:
             return fileServerActive ? .granted("LIVE") : .guide("WEBDAV")

@@ -5,13 +5,13 @@ import XCTest
 final class OnDeviceLinuxIntegrationTests: XCTestCase {
     /// Full end-to-end L1-A + L1-B proof on iOS Simulator:
     ///   - Streams & verifies `.zst` bundle install (when compressed) via pure-Rust MIT `ruzstd`
-    ///   - Boots Linux 6.12.121 + Alpine 3.25 + OpenAI Codex inside TinyEMU (`riscv64`)
+    ///   - Boots Linux 6.12.121 + Arch Linux + OpenAI Codex inside TinyEMU (`riscv64`)
     ///   - Verifies `uname -a` (6.12.121 + riscv64), `codex --version`, `curl -sSI https://auth.openai.com` (HTTP/2 200),
     ///     `ls ~/ipad` + write-back over `virtio-9p`, and live `opad-ctl what` over `10.0.2.2:8491`!
-    func testLiveL1BAlpineCodexBoot9PAndSlirpTLS() async throws {
+    func testLiveL1BArchLinuxCodexBoot9PAndSlirpTLS() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let stagePath = env["OPAD_LINUX_L1B_DIR"], !stagePath.isEmpty else {
-            throw XCTSkip("Set OPAD_LINUX_L1B_DIR to run live L1-B Alpine+Codex integration test")
+            throw XCTSkip("Set OPAD_LINUX_L1B_DIR to run live L1-B ArchLinux+Codex integration test")
         }
         let stageDir = URL(fileURLWithPath: stagePath, isDirectory: true)
         guard FileManager.default.fileExists(atPath: stageDir.appendingPathComponent("manifest.json").path) else {
@@ -65,7 +65,7 @@ final class OnDeviceLinuxIntegrationTests: XCTestCase {
             }
             try await Task.sleep(for: .milliseconds(50))
         }
-        let bootSec = try XCTUnwrap(bootedAt, "Alpine+Codex Linux did not reach bash prompt. Transcript:\n\(transcript)")
+        let bootSec = try XCTUnwrap(bootedAt, "ArchLinux+Codex Linux did not reach bash prompt. Transcript:\n\(transcript)")
         XCTAssertLessThan(bootSec, 10.0, "Cold boot exceeded 10s (\(bootSec)s)")
 
         func sendCommand(_ cmd: String, tag: String, timeoutMs: Int = 20_000) async -> Bool {
@@ -234,7 +234,7 @@ final class OnDeviceLinuxIntegrationTests: XCTestCase {
     ///   1-tap HTTP streaming download (OnDeviceLinuxDownloader) from local loopback server ->
     ///   SHA-256 verification -> pure-Rust MIT ruzstd unpack -> live boot of Linux 6.12.121 + codex --version ->
     ///   safe default background pause/resume -> resetDisk & deleteImage!
-    func testLiveOneTapHTTPDownloadUnpackAndBootAlpineCodex() async throws {
+    func testLiveOneTapHTTPDownloadUnpackAndBootArchLinuxCodex() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let urlStr = env["OPAD_LINUX_HTTP_MANIFEST_URL"], let manifestURL = URL(string: urlStr) else {
             throw XCTSkip("Set OPAD_LINUX_HTTP_MANIFEST_URL to run live L2 1-tap HTTP download + boot test")

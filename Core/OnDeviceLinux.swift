@@ -7,7 +7,7 @@ import Security
 /// Zero UIKit or C VM dependencies so every rule is unit-tested in `CoreTests`.
 enum OnDeviceLinux {
     static let addressScheme = "local-linux://"
-    static let defaultProfile = "alpine"
+    static let defaultProfile = "archlinux"
     static let defaultAddress = "\(addressScheme)\(defaultProfile)"
     static let defaultRAMMiB: UInt32 = 512
     static let minRAMMiB: UInt32 = 64
@@ -46,9 +46,11 @@ enum OnDeviceLinux {
         UInt32(min(max(raw, Int(minRAMMiB)), Int(maxRAMMiB)))
     }
 
-    static let defaultReleaseTag = "on-device-linux-v3"
-    static let latestBundleVersion = "0.3.0"
-    static let defaultManifestURLString = "https://github.com/0xkaitou/opad/releases/download/\(defaultReleaseTag)/manifest.json"
+    static let defaultReleaseTag = "on-device-linux-v4"
+    static let latestBundleVersion = "0.4.0"
+    /// Repo that hosts the runtime bundle release assets (must be one we can publish to).
+    static let bundleRepoSlug = "sasobhabha/opad"
+    static let defaultManifestURLString = "https://github.com/\(bundleRepoSlug)/releases/download/\(defaultReleaseTag)/manifest.json"
 
     /// Returns `true` when an installed bundle's version string is older than `latestBundleVersion`
     /// (or missing, as in v0.1 bundles), so the UI can offer a one-tap update without breaking existing installs.
@@ -274,7 +276,7 @@ struct OnDeviceLinuxBundle: Codable, Equatable, Sendable {
         biosFile: String = "bbl64.bin",
         kernelFile: String? = "kernel-riscv64-6.12.121.bin",
         initrdFile: String? = nil,
-        diskFile: String? = "rootfs-alpine-codex.ext4",
+        diskFile: String? = "rootfs-arch-codex.ext4",
         diskReadOnly: Bool? = false,
         cmdline: String? = OnDeviceLinux.defaultCmdline,
         sharedTag: String? = OnDeviceLinux.sharedTag,
@@ -656,14 +658,14 @@ struct OnDeviceLinuxImageManager: Sendable {
             manifest = decoded
         } else {
             let discoveredKernel = Self.discoverFile(in: dir, preferred: ["kernel-riscv64-6.12.121.bin", "kernel-riscv64.bin", "kernel.bin"], prefix: "kernel-riscv64", suffix: ".bin")
-            let discoveredDisk = Self.discoverFile(in: dir, preferred: ["rootfs-alpine-codex.ext4", "rootfs.ext4", "root-riscv64.bin"], prefix: "rootfs", suffix: ".ext4")
+            let discoveredDisk = Self.discoverFile(in: dir, preferred: ["rootfs-arch-codex.ext4", "rootfs-alpine-codex.ext4", "rootfs.ext4", "root-riscv64.bin"], prefix: "rootfs", suffix: ".ext4")
             let isLegacy2018 = discoveredDisk == "root-riscv64.bin"
             manifest = OnDeviceLinuxBundle(
                 profile: cleanProfile,
                 biosFile: "bbl64.bin",
                 kernelFile: discoveredKernel ?? "kernel-riscv64-6.12.121.bin",
                 initrdFile: nil,
-                diskFile: discoveredDisk ?? "rootfs-alpine-codex.ext4",
+                diskFile: discoveredDisk ?? "rootfs-arch-codex.ext4",
                 diskReadOnly: isLegacy2018,
                 cmdline: isLegacy2018 ? "console=hvc0 root=/dev/vda ro" : OnDeviceLinux.defaultCmdline,
                 sharedTag: isLegacy2018 ? "workspace" : OnDeviceLinux.sharedTag,
@@ -1495,7 +1497,9 @@ enum OnDeviceLinuxProvisioner {
         \(agentsBeginMarker)
         # OPad On-Device Linux Environment
 
-        You are running directly on-device inside **OPad** (Alpine Linux 3.25 `riscv64` in TinyEMU).
+        You are running directly on-device inside **OPad** (Arch Linux RISC-V `riscv64` in TinyEMU).
+
+        - Packages come from `pacman` (`pacman -Sy --noconfirm <pkg>`); the keyring is initialized on first boot.
 
         ## Workspace & Files
         - `~/ipad` (symlink to `/workspace`) is the iPad's live Documents folder (shared via `virtio-9p`).
@@ -2657,7 +2661,7 @@ if __name__ == "__main__":
 """#
 
     /// One-line shell command sent quietly over `hvc0` once `opad-init` reaches bash,
-    /// installing and launching `/tmp/.opad-pty-mux.py` cleanly on any Alpine 3.25 rootfs (no re-download needed).
+    /// installing and launching `/tmp/.opad-pty-mux.py` cleanly on any Arch Linux RISC-V rootfs (no re-download needed).
     static let guestNativeMuxPath = "/usr/local/bin/opad-pty-mux"
     static let nativeMuxMarker = "__OPAD_MUX_C__"
     static let pythonFallbackMarker = "__NEED_PY_MUX__"

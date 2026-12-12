@@ -26,7 +26,7 @@ enum LocalLinuxCompanion: String, CaseIterable, Identifiable, Equatable, Sendabl
         switch self {
         case .kernarium: return "Linux 6.18 UML"
         case .utm:       return "QEMU / SLiRP VM"
-        case .ish:       return "Alpine Linux"
+        case .ish:       return "Arch Linux ARM (iSH-AoK)"
         case .andarium:  return "Termux / Userland"
         }
     }
@@ -66,7 +66,7 @@ enum LocalLinuxCompanion: String, CaseIterable, Identifiable, Equatable, Sendabl
         case .utm:
             return "Tip: In UTM Network settings (Emulated VLAN / SLiRP), forward guest port 22 to host 127.0.0.1:2222."
         case .ish:
-            return "Tip: iSH shares iPadOS loopback directly — run sshd on port 2222 and keep iSH active or in Split View."
+            return "Tip: iSH-AoK shares iPadOS loopback directly — run sshd on port 2222, keep it active or in Split View, and use the native /AOK/native binaries."
         case .andarium:
             return "Tip: Termux/Andarium OpenSSH listens on port 8022 by default; paste the command below to pair automatically."
         }
@@ -101,7 +101,8 @@ enum LocalLinuxCompanion: String, CaseIterable, Identifiable, Equatable, Sendabl
         let companion: LocalLinuxCompanion
         if port == 8022 {
             companion = .andarium
-        } else if let b = cleanBanner?.lowercased(), b.contains("alpine") {
+        } else if let b = cleanBanner?.lowercased(),
+                  b.contains("arch") || b.contains("alarm") || b.contains("alpine") {
             companion = .ish
         } else if let b = cleanBanner?.lowercased(), b.contains("ubuntu") || b.contains("debian") {
             companion = .utm

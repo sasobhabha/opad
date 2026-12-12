@@ -6,8 +6,9 @@
 #   1. Cross-compiles upstream openai/codex (Apache-2.0 Rust) -> riscv64gc-unknown-linux-musl
 #      with opt-level="z", panic="abort", codegen-units=1, lto="thin", strip="symbols"
 #   2. Builds a lean Linux 6.12 LTS riscv64 kernel for unmodified TinyEMU (bbl64.bin + virtio-mmio)
-#   3. Assembles an Alpine Linux riscv64 persistent ext4 rootfs (bash, ca-certificates, git, curl,
-#      python3, jq, vim, openssh-client, static C riscv64 opad-ctl, opad-seed-rng, codex)
+#   3. Assembles an Arch Linux RISC-V (riscv64) persistent ext4 rootfs from the official
+#      archriscv rootfs tarball (pacman: bash, ca-certificates, git, curl, python, jq, vim,
+#      openssh, tmux, nodejs, static C riscv64 opad-ctl, opad-seed-rng, codex)
 #   4. Compresses deliverables with zstd -19 and writes manifest.json with SHA-256 checksums.
 #
 # Staging rule: defaults WORKDIR to ~/scratch/opad-linux-image (on disk — never /tmp tmpfs!).
@@ -24,8 +25,12 @@ OPAD_PTY_MUX_PATH="${OPAD_PTY_MUX_PATH:-}"
 KEEP_WORKDIR=0
 
 BUNDLE_VERSION="${BUNDLE_VERSION:-${VERSION:-0.3.0}}"
-ALPINE_BRANCH="${ALPINE_BRANCH:-v3.25}"
-ALPINE_VERSION="${ALPINE_VERSION:-3.25.0}"
+# Arch Linux RISC-V: official rootfs tarballs and binary repos (https://archriscv.felixc.at).
+ARCHRISCV_IMAGES_URL="${ARCHRISCV_IMAGES_URL:-https://archriscv.felixc.at/images}"
+ARCHRISCV_REPO_URL="${ARCHRISCV_REPO_URL:-https://riscv.mirror.pkgbuild.com/repo}"
+# Empty = auto-discover the newest archriscv-YYYY-MM-DD.tar.zst from the images index.
+ARCH_ROOTFS_TARBALL="${ARCH_ROOTFS_TARBALL:-}"
+ARCH_BASE_PACKAGES="${ARCH_BASE_PACKAGES:-base bash ca-certificates coreutils curl git inetutils jq nodejs npm openssh python tmux vim}"
 LINUX_VERSION="${LINUX_VERSION:-6.12.121}"
 ZIG_VERSION="${ZIG_VERSION:-0.17.1}"
 CODEX_REPO="${CODEX_REPO:-https://github.com/openai/codex.git}"
@@ -36,7 +41,8 @@ if [[ "$_CODEX_TAG_VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.]+)?$ ]]; then
 else
   CODEX_VERSION="${CODEX_VERSION:-0.177.1}"
 fi
-ROOTFS_SIZE="${ROOTFS_SIZE:-512M}"
+# Arch Linux RISC-V base plus codex needs more room than the old Alpine minirootfs.
+ROOTFS_SIZE="${ROOTFS_SIZE:-2G}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -93,8 +99,8 @@ done
 
 HOST_ARCH="$(uname -m)"
 case "$HOST_ARCH" in
-  aarch64|arm64) ZIG_ARCH="aarch64"; ALPINE_HOST_ARCH="aarch64" ;;
-  x86_64|amd64)  ZIG_ARCH="x86_64";  ALPINE_HOST_ARCH="x86_64" ;;
+  aarch64|arm64) ZIG_ARCH="aarch64" ;;
+  x86_64|amd64)  ZIG_ARCH="x86_64" ;;
   *) echo "Unsupported host arch: $HOST_ARCH" >&2; exit 1 ;;
 esac
 
@@ -105,7 +111,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "$WORKDIR"/{tmp,bin,zig,apk-host,rootfs,kbuild,kernel_test,out} "$OUT_DIR"
+mkdir -p "$WORKDIR"/{tmp,bin,zig,rootfs,kbuild,kernel_test,out} "$OUT_DIR"
 export TMPDIR="$WORKDIR/tmp"
 export CARGO_TARGET_DIR="$WORKDIR/target"
 export ZIG_GLOBAL_CACHE_DIR="$WORKDIR/zig-cache"
@@ -248,6 +254,19 @@ CODEX_BIN="$WORKDIR/target/riscv64gc-unknown-linux-musl/release/codex"
 zstd -19 -T0 -f "$CODEX_BIN" -o "$WORKDIR/tmp/codex-shrunk.zst"
 
 echo "==> [3/6] Fetching TinyEMU bbl64.bin + building Linux $LINUX_VERSION riscv64 Image"
+# Reuse a previously built bootloader + kernel (same LINUX_VERSION) to skip the kernel build,
+# e.g. on hosts whose LLVM cannot emit 2-byte RISC-V nops.
+if [[ -n "${OPAD_PREBUILT_KERNEL_DIR:-}" ]]; then
+  PRE_BUILD="${OPAD_PREBUILT_KERNEL_DIR%/}"
+  if [[ ! -f "$PRE_BUILD/bbl64.bin" || ! -f "$PRE_BUILD/kernel-riscv64-${LINUX_VERSION}.bin" ]]; then
+    echo "ERROR: OPAD_PREBUILT_KERNEL_DIR=$PRE_BUILD must contain bbl64.bin and kernel-riscv64-${LINUX_VERSION}.bin" >&2
+    exit 1
+  fi
+  echo "    Reusing prebuilt bbl64.bin + kernel-riscv64-${LINUX_VERSION}.bin from $PRE_BUILD"
+  mkdir -p "$WORKDIR/kernel_test" "$WORKDIR/kbuild/arch/riscv/boot"
+  cp "$PRE_BUILD/bbl64.bin" "$WORKDIR/kernel_test/bbl64.bin"
+  cp "$PRE_BUILD/kernel-riscv64-${LINUX_VERSION}.bin" "$WORKDIR/kbuild/arch/riscv/boot/Image"
+else
 curl -fsSL "https://bellard.org/tinyemu/diskimage-linux-riscv-2018-09-23.tar.gz" \
   | tar -xz --strip-components=1 -C "$WORKDIR/kernel_test" diskimage-linux-riscv-2018-09-23/bbl64.bin
 
@@ -386,21 +405,74 @@ EOF
   make O="$WORKDIR/kbuild" ARCH=riscv LLVM=1 olddefconfig >/dev/null
   make O="$WORKDIR/kbuild" ARCH=riscv LLVM=1 -j"$(nproc)" Image
 )
+fi
 
-echo "==> [4/6] Assembling Alpine $ALPINE_VERSION riscv64 rootfs + codex + opad-ctl (rootless)"
-APK_PKG="$(curl -fsSL "https://dl-cdn.alpinelinux.org/alpine/${ALPINE_BRANCH}/main/${ALPINE_HOST_ARCH}/" | grep -oE 'apk-tools-static-[^"]*\.apk' | head -n 1)"
-curl -fsSL "https://dl-cdn.alpinelinux.org/alpine/${ALPINE_BRANCH}/main/${ALPINE_HOST_ARCH}/${APK_PKG}" \
-  | tar -xz -C "$WORKDIR/apk-host" 2>/dev/null || true
-APK="$WORKDIR/apk-host/sbin/apk.static"
+echo "==> [4/6] Assembling Arch Linux RISC-V rootfs + codex + opad-ctl (rootless)"
+
+# Arch Linux RISC-V publishes full rootfs tarballs at $ARCHRISCV_IMAGES_URL/archriscv-YYYY-MM-DD.tar.zst.
+# The tarball already contains a working riscv64 pacman, so extra packages are installed with
+# qemu-user and `pacman --sysroot` (no root, no chroot). Scriptlets are skipped for that same
+# reason; `ldconfig` and the pacman keyring are initialized on first boot by /sbin/opad-init.
+if [[ -z "$ARCH_ROOTFS_TARBALL" ]]; then
+  ARCH_ROOTFS_TARBALL="$(curl -fsSL "$ARCHRISCV_IMAGES_URL/" \
+    | grep -oE 'archriscv-[0-9]{4}-?[0-9]{2}-?[0-9]{2}\.tar\.zst' | sort -u | tail -n 1)"
+fi
+if [[ -z "$ARCH_ROOTFS_TARBALL" ]]; then
+  echo "ERROR: no Arch Linux RISC-V rootfs tarball found; pass ARCH_ROOTFS_TARBALL=archriscv-YYYY-MM-DD.tar.zst" >&2
+  exit 1
+fi
 
 ROOTFS="$WORKDIR/rootfs"
-curl -fsSL "https://dl-cdn.alpinelinux.org/alpine/${ALPINE_BRANCH}/releases/riscv64/alpine-minirootfs-${ALPINE_VERSION}-riscv64.tar.gz" \
-  | tar -xz -C "$ROOTFS"
+echo "    Unpacking $ARCH_ROOTFS_TARBALL"
+curl -fsSL "$ARCHRISCV_IMAGES_URL/$ARCH_ROOTFS_TARBALL" | tar --zstd -x -C "$ROOTFS"
 
-"$APK" --arch riscv64 --root "$ROOTFS" --usermode --allow-untrusted --no-scripts --initdb \
-  -X "https://dl-cdn.alpinelinux.org/alpine/${ALPINE_BRANCH}/main" \
-  -X "https://dl-cdn.alpinelinux.org/alpine/${ALPINE_BRANCH}/community" \
-  add alpine-base busybox bash ca-certificates ca-certificates-bundle git curl python3 jq vim openssh-client
+# pacman 7 downloads through a Landlock-sandboxed 'alpm' user. The TinyEMU kernel is built
+# without CONFIG_SECURITY_LANDLOCK, so `pacman -Sy` fails with "switching to sandbox user
+# 'alpm' failed" unless downloads stay in-process as root.
+sed -i '/^[[:space:]]*DownloadUser[[:space:]]*=/d' "$ROOTFS/etc/pacman.conf"
+
+QEMU_RISCV="$(command -v qemu-riscv64-static || command -v qemu-riscv64 || true)"
+if [[ -z "$QEMU_RISCV" ]]; then
+  echo "ERROR: qemu-riscv64-static is required to run the rootfs's riscv64 pacman on $HOST_ARCH" >&2
+  echo "       (Debian/Ubuntu: apt install qemu-user-static; Arch: pacman -S qemu-user-static)" >&2
+  exit 1
+fi
+# qemu-user-static loads the guest ELF interpreter from QEMU_LD_PREFIX, not --sysroot.
+export QEMU_LD_PREFIX="$ROOTFS"
+
+cat << EOF > "$WORKDIR/tmp/pacman-opad.conf"
+[options]
+Architecture = riscv64
+SigLevel = Never
+HoldPkg = pacman glibc
+EOF
+{
+  printf '\n[core]\nServer = %s/core\n' "$ARCHRISCV_REPO_URL"
+  printf '\n[extra]\nServer = %s/extra\n' "$ARCHRISCV_REPO_URL"
+  printf '\n[unsupported]\nServer = %s/unsupported\n' "$ARCHRISCV_REPO_URL"
+} >> "$WORKDIR/tmp/pacman-opad.conf"
+
+# The riscv64 pacman resolves DNS with the guest's /etc/resolv.conf under qemu-user.
+rm -f "$ROOTFS/etc/resolv.conf"
+if [[ -s /etc/resolv.conf ]]; then
+  cp /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
+else
+  printf 'nameserver 1.1.1.1\n' > "$ROOTFS/etc/resolv.conf"
+fi
+# pacman resolves --config relative to --sysroot, so the config lives inside the rootfs.
+cp "$WORKDIR/tmp/pacman-opad.conf" "$ROOTFS/etc/pacman-opad.conf"
+# shellcheck disable=SC2086
+"$QEMU_RISCV" "$ROOTFS/usr/bin/pacman" \
+  --config /etc/pacman-opad.conf \
+  --sysroot "$ROOTFS" --arch riscv64 --noscriptlet \
+  -Sy --noconfirm --needed $ARCH_BASE_PACKAGES
+
+for required in usr/bin/bash usr/bin/pacman usr/bin/curl usr/bin/git usr/bin/python3; do
+  if [[ ! -e "$ROOTFS/$required" ]]; then
+    echo "ERROR: Arch rootfs is missing $required after pacman install" >&2
+    exit 1
+  fi
+done
 
 mkdir -p "$ROOTFS"/{proc,sys,dev,dev/pts,tmp,run,workspace,usr/local/bin,usr/sbin,root/.codex/skills,root/.agents/skills/opad-use,root/.config/opad-ctl,etc/profile.d}
 chmod 1777 "$ROOTFS/tmp"
@@ -766,7 +838,9 @@ cat << 'EOF' > "$ROOTFS/root/.codex/AGENTS.md"
 <!-- # BEGIN OPAD GUIDE -->
 # OPad On-Device Linux Environment
 
-You are running directly on-device inside **OPad** (Alpine Linux 3.25 `riscv64` in TinyEMU).
+You are running directly on-device inside **OPad** (Arch Linux RISC-V `riscv64` in TinyEMU).
+
+- Packages come from `pacman` (`pacman -Sy --noconfirm <pkg>`); the keyring is initialized on first boot.
 
 ## Workspace & Files
 - `~/ipad` (symlink to `/workspace`) is the iPad's live Documents folder (shared via `virtio-9p`).
@@ -1064,6 +1138,19 @@ mount -t tmpfs tmpfs /run 2>/dev/null || true
 mount -o remount,rw / 2>/dev/null || true
 hostname -F /etc/hostname 2>/dev/null || true
 /usr/sbin/opad-seed-rng 2>/dev/null || true
+ldconfig 2>/dev/null || true
+
+# First boot only: initialize the Arch keyring so the user can `pacman -S` inside the VM.
+if [ ! -e /var/lib/pacman/.opad-keyring-ready ]; then
+  pacman-key --init >/dev/null 2>&1 || true
+  for _keyring in archlinuxriscv archlinux; do
+    if [ -f "/usr/share/pacman/keyrings/${_keyring}.gpg" ]; then
+      pacman-key --populate "$_keyring" >/dev/null 2>&1 || true
+    fi
+  done
+  mkdir -p /var/lib/pacman 2>/dev/null || true
+  touch /var/lib/pacman/.opad-keyring-ready 2>/dev/null || true
+fi
 
 mount -t 9p -o trans=virtio,version=9p2000.L,cache=loose /dev/root /workspace 2>/dev/null \
   || mount -t 9p /dev/root /workspace 2>/dev/null || true
@@ -1093,27 +1180,27 @@ export CODEX_HOME=/root/.codex SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt 
 
 cd /workspace 2>/dev/null || cd /root
 while true; do
-  setsid cttyhack /bin/bash -l </dev/console >/dev/console 2>&1 || /bin/sh -l
+  setsid /bin/bash -l </dev/console >/dev/console 2>&1 || /bin/sh -l
 done
 EOF
 chmod 0755 "$ROOTFS/sbin/opad-init"
 
 echo "==> [5/6] Packing sparse ext4 rootfs ($ROOTFS_SIZE) + compressing deliverables (zstd -19)"
 chmod -R u+r "$ROOTFS"
-RAW_IMG="$WORKDIR/out/rootfs-alpine-codex.ext4"
+RAW_IMG="$WORKDIR/out/rootfs-arch-codex.ext4"
 rm -f "$RAW_IMG"
 mke2fs -q -t ext4 -E root_owner=0:0 -d "$ROOTFS" -L opad-root -m 1 "$RAW_IMG" "$ROOTFS_SIZE"
 
 cp "$WORKDIR/kernel_test/bbl64.bin" "$OUT_DIR/bbl64.bin"
 cp "$WORKDIR/kbuild/arch/riscv/boot/Image" "$OUT_DIR/kernel-riscv64-${LINUX_VERSION}.bin"
 zstd -19 -T0 -f "$OUT_DIR/kernel-riscv64-${LINUX_VERSION}.bin" -o "$OUT_DIR/kernel-riscv64-${LINUX_VERSION}.bin.zst"
-zstd -19 -T0 -f "$RAW_IMG" -o "$OUT_DIR/rootfs-alpine-codex.ext4.zst"
-zstd -t "$OUT_DIR/kernel-riscv64-${LINUX_VERSION}.bin.zst" "$OUT_DIR/rootfs-alpine-codex.ext4.zst"
+zstd -19 -T0 -f "$RAW_IMG" -o "$OUT_DIR/rootfs-arch-codex.ext4.zst"
+zstd -t "$OUT_DIR/kernel-riscv64-${LINUX_VERSION}.bin.zst" "$OUT_DIR/rootfs-arch-codex.ext4.zst"
 
 echo "==> [6/6] Writing manifest.json"
-python3 - "$OUT_DIR" "$RAW_IMG" "$CODEX_BIN" "$WORKDIR/tmp/codex-shrunk.zst" "$LINUX_VERSION" "$ALPINE_VERSION" "$CODEX_SHA" "$BUNDLE_VERSION" "$CODEX_VERSION" << 'PYEOF'
+python3 - "$OUT_DIR" "$RAW_IMG" "$CODEX_BIN" "$WORKDIR/tmp/codex-shrunk.zst" "$LINUX_VERSION" "$ARCH_ROOTFS_TARBALL" "$CODEX_SHA" "$BUNDLE_VERSION" "$CODEX_VERSION" << 'PYEOF'
 import datetime, hashlib, json, os, sys
-out, raw_img, codex_bin, codex_zst, linux_ver, alpine_ver, codex_sha, bundle_ver, codex_ver = sys.argv[1:10]
+out, raw_img, codex_bin, codex_zst, linux_ver, arch_rootfs, codex_sha, bundle_ver, codex_ver = sys.argv[1:10]
 def sha256(p):
     h = hashlib.sha256()
     with open(p, "rb") as f:
@@ -1137,8 +1224,9 @@ manifest = {
     "bootloader": entry("bbl64.bin"),
     "kernel": {**entry(kname), "compressed": entry(kname + ".zst"), "version": linux_ver},
     "rootfs": {
-        **entry("rootfs-alpine-codex.ext4.zst", raw_img),
-        "alpine_version": alpine_ver,
+        **entry("rootfs-arch-codex.ext4.zst", raw_img),
+        "distro": "archlinux-riscv",
+        "arch_rootfs": arch_rootfs,
         "codex": {"version": codex_ver, "commit": codex_sha, "bytes": os.path.getsize(codex_bin), "zstd19_bytes": os.path.getsize(codex_zst), "sha256": sha256(codex_bin)},
     },
 }

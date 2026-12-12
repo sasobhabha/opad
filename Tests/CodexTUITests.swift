@@ -171,7 +171,7 @@ final class CodexTUITests: XCTestCase {
         XCTAssertTrue(start.ansiOutput.contains(CodexTUIState.syncEnd))
         XCTAssertTrue(start.ansiOutput.contains(CodexTUIState.bracketedPasteOn))
         XCTAssertTrue(startPlain.contains("█▀▀▀ █▀▀█ █▀▀▄ █▀▀▀ █  █"))
-        XCTAssertTrue(startPlain.contains("Alpine 3.25 · riscv64"))
+        XCTAssertTrue(startPlain.contains("Arch Linux · riscv64"))
         XCTAssertTrue(startPlain.contains("┌─ codex · GPT-6-Astra"))
         XCTAssertTrue(state.cursorParked)
         // Caret sits at col 6 (1-based after " │ ❯ ") on empty composer
@@ -541,9 +541,9 @@ final class CodexTUITests: XCTestCase {
         let startPlain = CodexTUIWidth.stripANSI(start.ansiOutput)
         XCTAssertTrue(startPlain.contains("█▀▀▀ █▀▀█ █▀▀▄ █▀▀▀ █  █"))
         XCTAssertTrue(startPlain.contains("GPT-6.3-Astra · high"))
-        XCTAssertTrue(startPlain.contains("Alpine 3.25 · riscv64"))
+        XCTAssertTrue(startPlain.contains("Arch Linux · riscv64"))
         XCTAssertTrue(startPlain.contains("OPad · ~/ipad"))
-        XCTAssertTrue(startPlain.contains("Alpine 3.25 · riscv64 · 0.177.1"))
+        XCTAssertTrue(startPlain.contains("Arch Linux · riscv64 · 0.177.1"))
         XCTAssertTrue(startPlain.contains("OPad ─┐"))
         XCTAssertTrue(startPlain.contains("── session"))
         XCTAssertTrue(startPlain.contains("┌─ codex · GPT-6.3-Astra · high"))
@@ -781,18 +781,18 @@ final class CodexTUITests: XCTestCase {
     }
 
     func testOPadDeviceLabelInHeroHeaderAndComposerBorder() {
-        // Home cwd (~ / /root) shows `OPad · Alpine 3.25 · riscv64` in hero and `OPad` on composer right edge
+        // Home cwd (~ / /root) shows `OPad · Arch Linux · riscv64` in hero and `OPad` on composer right edge
         var homeState = CodexTUIState(cols: 92, rows: 24, cwd: "/root", model: "gpt-6.3-astra", reasoningEffort: "high", catalog: .fallback, tints: .ansi16)
         let homePlain = CodexTUIWidth.stripANSI(homeState.startFrame().ansiOutput)
-        XCTAssertTrue(homePlain.contains("OPad · Alpine 3.25 · riscv64"), "Expected OPad · Alpine 3.25 · riscv64:\n\(homePlain)")
+        XCTAssertTrue(homePlain.contains("OPad · Arch Linux · riscv64"), "Expected OPad · Arch Linux · riscv64:\n\(homePlain)")
         XCTAssertTrue(homePlain.contains("on-device · 0.177.1"))
         XCTAssertTrue(homePlain.contains("OPad ─┐"), "Composer top-right border must display OPad:\n\(homePlain)")
         XCTAssertFalse(homePlain.contains(" ~ ─┐"), "Composer top-right border must never display bare ~")
 
-        // Narrow home width shows `OPad · Alpine 3.25`
+        // Narrow home width shows `OPad · Arch Linux`
         var narrowHome = CodexTUIState(cols: 54, rows: 20, cwd: "~", model: "gpt-6.3-astra", catalog: .fallback, tints: .ansi16)
         let narrowPlain = CodexTUIWidth.stripANSI(narrowHome.startFrame().ansiOutput)
-        XCTAssertTrue(narrowPlain.contains("OPad · Alpine 3.25"), "Expected narrow OPad · Alpine 3.25:\n\(narrowPlain)")
+        XCTAssertTrue(narrowPlain.contains("OPad · Arch Linux"), "Expected narrow OPad · Arch Linux:\n\(narrowPlain)")
 
         // Non-home cwd shows `OPad · <cwd>` in hero while keeping `OPad` on composer top-right edge
         var projState = CodexTUIState(cols: 92, rows: 24, cwd: "/workspace/Sites/demo", model: "gpt-6.3-astra", catalog: .fallback, tints: .ansi16)
@@ -863,7 +863,7 @@ final class CodexTUITests: XCTestCase {
         let startTranscript = CodexTUIWidth.stripANSI(start.ansiOutput)
         let startLive = CodexTUIWidth.stripANSI(start.livePaneANSI)
         XCTAssertTrue(start.scrollTranscriptToBottom)
-        XCTAssertTrue(startTranscript.contains("OPad · Alpine 3.25 · riscv64"), "Top transcript must render hero header")
+        XCTAssertTrue(startTranscript.contains("OPad · Arch Linux · riscv64"), "Top transcript must render hero header")
         XCTAssertFalse(startTranscript.contains("OPad ─┐"), "Top transcript must NOT render composer in split mode")
         XCTAssertEqual(start.livePaneRows, 3)
         XCTAssertTrue(startLive.contains("OPad ─┐"), "Bottom pinned pane must render OPad composer")

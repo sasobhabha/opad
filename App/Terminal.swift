@@ -1048,7 +1048,7 @@ final class ShellTerminalView: TerminalView {
         let imgManager = OnDeviceLinuxImageManager(documents: documents)
         if customBundle == nil && imgManager.needsUnpack(profile: profile) {
             status = "Unpacking Linux bundle…"
-            view.feed(text: "\u{1b}[2J\u{1b}[H\u{1b}[36mOPad On-Device Linux\u{1b}[0m — unpacking Alpine riscv64 + Codex bundle (first run only)…\r\n")
+            view.feed(text: "\u{1b}[2J\u{1b}[H\u{1b}[36mOPad On-Device Linux\u{1b}[0m — unpacking Arch Linux riscv64 + Codex bundle (first run only)…\r\n")
             let profileDir = imgManager.profileDirectory(profile)
             Task.detached(priority: .userInitiated) { [weak self] in
                 do {

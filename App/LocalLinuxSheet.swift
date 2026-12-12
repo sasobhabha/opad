@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Sharp 0px Omarchy overlay card for On-Device Linux (MIT TinyEMU riscv64 + Alpine 3.25 + OpenAI Codex).
+/// Sharp 0px Omarchy overlay card for On-Device Linux (MIT TinyEMU riscv64 + Arch Linux RISC-V + OpenAI Codex).
 struct LocalLinuxSheet: View {
     @ObservedObject var wm: WindowManager
     @ObservedObject private var linux: OnDeviceLinuxController
@@ -117,7 +117,7 @@ struct LocalLinuxSheet: View {
                 HStack(spacing: 8) {
                     NerdIcon(BarGlyph.g(0xF0EC0), size: 13)
                         .foregroundStyle(Color(theme.accent))
-                    Text("ON-DEVICE LINUX · ALPINE + CODEX")
+                    Text("ON-DEVICE LINUX · ARCH LINUX + CODEX")
                         .font(StockAppearance.font(size: 10, weight: .bold))
                         .foregroundStyle(Color(theme.accent))
                     Text(vmStatusLabel)
@@ -148,7 +148,7 @@ struct LocalLinuxSheet: View {
                             .accessibilityIdentifier("on-device-linux-mux-badge")
                     }
                 }
-                Text("Real Linux 6.12 + Alpine 3.25 + OpenAI Codex inside OPad (MIT TinyEMU riscv64)")
+                Text("Real Linux 6.12 + Arch Linux RISC-V + OpenAI Codex inside OPad (MIT TinyEMU riscv64)")
                     .font(StockAppearance.font(size: 12, weight: .regular))
                     .foregroundStyle(Color(theme.fgMuted))
             }
@@ -164,7 +164,7 @@ struct LocalLinuxSheet: View {
         }
     }
 
-    // MARK: - On-Device Linux (MIT TinyEMU riscv64 + Alpine + Codex)
+    // MARK: - On-Device Linux (MIT TinyEMU riscv64 + Arch Linux + Codex)
 
     private var onDeviceBody: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -196,7 +196,7 @@ struct LocalLinuxSheet: View {
 
     private var notInstalledCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Downloads bbl64.bin, Linux 6.12.121 kernel, and Alpine 3.25 + Codex rootfs (~77 MiB). Verified with SHA-256 and unpacked straight to iPad Documents/Linux/alpine/.")
+            Text("Downloads bbl64.bin, Linux 6.12.121 kernel, and Arch Linux RISC-V + Codex rootfs (~380 MiB). Verified with SHA-256 and unpacked straight to iPad Documents/Linux/archlinux/.")
                 .font(StockAppearance.font(size: 11, weight: .regular))
                 .foregroundStyle(Color(theme.fg))
                 .fixedSize(horizontal: false, vertical: true)
@@ -216,7 +216,7 @@ struct LocalLinuxSheet: View {
                         if case .failed = linux.downloadProgress.phase { return true }
                         return false
                     }()
-                    Text(isRetry ? "Retry Download & Boot (~77 MiB)" : "Download & Boot Linux + Codex (~77 MiB)")
+                    Text(isRetry ? "Retry Download & Boot (~380 MiB)" : "Download & Boot Linux + Codex (~380 MiB)")
                         .font(StockAppearance.font(size: 12, weight: .bold))
                         .foregroundStyle(Color(theme.bg))
                         .padding(.horizontal, 14)
@@ -390,7 +390,7 @@ struct LocalLinuxSheet: View {
                         diskRevision += 1
                         statusBanner = needsRedownload
                             ? "VM disk removed. Tap Download & Boot to install a fresh rootfs."
-                            : "VM disk reset to clean Alpine + Codex image."
+                            : "VM disk reset to clean Arch Linux + Codex image."
                     } catch {
                         statusBanner = "Reset failed: \(error.localizedDescription)"
                     }
@@ -477,7 +477,7 @@ struct LocalLinuxSheet: View {
 }
 
 /// Crisp sharp-0px inline prompt rendered right inside a `local-linux://` terminal tile
-/// when the Alpine + Codex bundle is not downloaded yet.
+/// when the Arch Linux + Codex bundle is not downloaded yet.
 struct OnDeviceLinuxInlinePrompt: View {
     @ObservedObject var wm: WindowManager
     @ObservedObject var linux: OnDeviceLinuxController
@@ -491,12 +491,12 @@ struct OnDeviceLinuxInlinePrompt: View {
             HStack(spacing: 8) {
                 NerdIcon(BarGlyph.g(0xF0EC0), size: 13)
                     .foregroundStyle(Color(theme.accent))
-                Text("ON-DEVICE LINUX · ALPINE + CODEX")
+                Text("ON-DEVICE LINUX · ARCH LINUX + CODEX")
                     .font(StockAppearance.font(size: 11, weight: .bold))
                     .foregroundStyle(Color(theme.accent))
             }
 
-            Text("Linux 6.12 + Alpine 3.25 + OpenAI Codex isn't downloaded yet (~77 MiB, SHA-256 verified, 0% battery when closed).")
+            Text("Linux 6.12 + Arch Linux RISC-V + OpenAI Codex isn't downloaded yet (~380 MiB, SHA-256 verified, 0% battery when closed).")
                 .font(StockAppearance.font(size: 12, weight: .regular))
                 .foregroundStyle(Color(theme.fg))
                 .fixedSize(horizontal: false, vertical: true)
@@ -549,7 +549,7 @@ struct OnDeviceLinuxInlinePrompt: View {
                             onInstalled()
                         }
                     } label: {
-                        Text("Download & Boot Linux + Codex (~77 MiB)")
+                        Text("Download & Boot Linux + Codex (~380 MiB)")
                             .font(StockAppearance.font(size: 12, weight: .bold))
                             .foregroundStyle(Color(theme.bg))
                             .padding(.horizontal, 14)

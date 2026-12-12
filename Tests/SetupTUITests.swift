@@ -664,10 +664,10 @@ final class SetupTUITests: XCTestCase {
         XCTAssertEqual(SetupTUIItem.Section.launch.items, [.sshHost, .onDeviceLinux, .shareFiles, .guidedAccess, .theme])
         XCTAssertEqual(SetupTUIItem.onDeviceLinux.rawValue, SetupTUIItem.sshHost.rawValue + 1)
         XCTAssertEqual(SetupTUIItem.onDeviceLinux.title, "On-Device Linux")
-        XCTAssertEqual(SetupTUIItem.onDeviceLinux.description, "Alpine 3.25 + Codex (~71 MB)")
+        XCTAssertEqual(SetupTUIItem.onDeviceLinux.description, "Arch Linux + Codex (~380 MB)")
 
         let notInstalled = SetupTUIStatus(onDeviceLinux: .notInstalled)
-        XCTAssertEqual(notInstalled.badge(for: .onDeviceLinux), .guide("~71 MB"))
+        XCTAssertEqual(notInstalled.badge(for: .onDeviceLinux), .guide("~380 MB"))
 
         let downloading = SetupTUIStatus(onDeviceLinux: .downloading(percent: 42))
         XCTAssertEqual(downloading.badge(for: .onDeviceLinux), .pending("42%"))
@@ -692,7 +692,7 @@ final class SetupTUITests: XCTestCase {
             guard let row = lines.first(where: { $0.contains("On-Device Linux") }) else {
                 return XCTFail("Missing On-Device Linux row")
             }
-            XCTAssertTrue(row.contains("Alpine 3.25 + Codex (~71 MB)"), "Description clipped at 80 cols: \(row)")
+            XCTAssertTrue(row.contains("Arch Linux + Codex (~380 MB)"), "Description clipped at 80 cols: \(row)")
             XCTAssertTrue(row.contains(status.badge(for: .onDeviceLinux).statusPlain), "Badge missing: \(row)")
             XCTAssertLessThanOrEqual(row.count, 80, "Row exceeds 80 columns: \(row.count)")
         }

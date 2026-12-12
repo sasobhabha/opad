@@ -212,7 +212,7 @@ enum SetupTUIPermissions {
             return .startPairing
 
         case .onDeviceLinux:
-            state.inlineHint = "Opening On-Device Linux (Alpine 3.25 + Codex) — 1-tap download & boot."
+            state.inlineHint = "Opening On-Device Linux (Arch Linux + Codex) — 1-tap download & boot."
             return .openLocalLinux
 
         case .shareFiles:

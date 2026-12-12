@@ -2784,11 +2784,11 @@ struct CodexTUIState: Sendable {
                 meta0.append(.s(" · \(eff)", dim: true))
             }
             let meta1: CodexTUILine = isHome
-                ? [.s("OPad · Alpine 3.25 · riscv64", dim: true)]
+                ? [.s("OPad · Arch Linux · riscv64", dim: true)]
                 : [.s("OPad · \(heroCwd)", dim: true)]
             let meta2: CodexTUILine = isHome
                 ? [.s("on-device · \(Self.codexCLIVersion)", dim: true)]
-                : [.s("Alpine 3.25 · riscv64 · \(Self.codexCLIVersion)", dim: true)]
+                : [.s("Arch Linux · riscv64 · \(Self.codexCLIVersion)", dim: true)]
             let metas = [meta0, meta1, meta2]
 
             for r in 0..<3 {
@@ -2812,7 +2812,7 @@ struct CodexTUIState: Sendable {
             if let eff = effortLabel, !eff.isEmpty {
                 sub.append(.s(" · \(eff)", dim: true))
             }
-            sub.append(.s(isHome ? " · OPad · Alpine 3.25" : " · OPad · \(heroCwd)", dim: true))
+            sub.append(.s(isHome ? " · OPad · Arch Linux" : " · OPad · \(heroCwd)", dim: true))
             lines.append("  " + CodexTUICard.serialize(CodexTUICard.cut(sub, to: max(8, cols - 2))))
         }
 

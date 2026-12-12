@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 final class CodexTileIntegrationTests: XCTestCase {
 
-    /// Live iOS Simulator E2E proof of OPad's Native ARM64 ANSI Codex TUI (Option B) against the REAL Alpine 3.25 + Codex riscv64 VM:
+    /// Live iOS Simulator E2E proof of OPad's Native ARM64 ANSI Codex TUI (Option B) against the REAL Arch Linux + Codex riscv64 VM:
     ///   - Boots shared TinyEMU VM once (0 extra VM RAM),
     ///   - Launches standalone `TerminalSession.startStandaloneCodexTUI` (App Grid -> Codex entry point),
     ///   - Measures 20 raw keystrokes through `session.send(source:data:)` -> asserts `< 1.0 ms` median latency,
@@ -189,7 +189,7 @@ srv.serve_forever()
     }
 
     /// Live iOS Simulator E2E proof of `~ ❯ codex "check workspace"` OSC handoff (default `OPAD_NATIVE_CODEX=1`):
-    ///   - Boots interactive local-Linux Alpine bash shell inside `TerminalSession`,
+    ///   - Boots interactive local-Linux Arch bash shell inside `TerminalSession`,
     ///   - Types `cd /workspace && codex "check workspace"` (NO `--inline` flag required!),
     ///   - Asserts `session.codexTUIActive == true` & `cwd == "/workspace"` & `prompt == "check workspace"`,
     ///   - Sends `/exit\r` via raw `TerminalSession.send`,
@@ -244,7 +244,7 @@ srv.serve_forever()
             }
             try await Task.sleep(for: .milliseconds(50))
         }
-        XCTAssertTrue(shellReady, "Interactive Alpine shell prompt did not appear:\n\(rawOut)")
+        XCTAssertTrue(shellReady, "Interactive Arch Linux shell prompt did not appear:\n\(rawOut)")
 
         // Trigger default bare `codex` handoff from /workspace (OPAD_NATIVE_CODEX=1 default!)
         let cmd = "cd /workspace && codex \"check workspace\"\n"

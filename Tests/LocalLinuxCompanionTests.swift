@@ -62,8 +62,8 @@ final class LocalLinuxCompanionTests: XCTestCase {
         XCTAssertEqual(r8022.suggestedCompanion, .andarium)
         XCTAssertEqual(r8022.bannerSummary, "OpenSSH_9.9")
 
-        let rAlpine = LocalLinuxCompanion.classify(port: 2222, reachable: true, sshBanner: "SSH-2.0-OpenSSH_9.8 Alpine")
-        XCTAssertEqual(rAlpine.suggestedCompanion, .ish)
+        let rArch = LocalLinuxCompanion.classify(port: 2222, reachable: true, sshBanner: "SSH-2.0-OpenSSH_9.8 Arch Linux ARM")
+        XCTAssertEqual(rArch.suggestedCompanion, .ish)
 
         let rKern = LocalLinuxCompanion.classify(port: 2222, reachable: true, sshBanner: "SSH-2.0-OpenSSH_10.0")
         XCTAssertEqual(rKern.suggestedCompanion, .kernarium)
@@ -118,8 +118,8 @@ final class LocalLinuxCompanionTests: XCTestCase {
         var state = SetupTUIState(status: SetupTUIStatus(onDeviceLinux: .notInstalled))
         let plain = SetupTUI.stripANSI(state.render(cols: 80, rows: 34))
         XCTAssertTrue(plain.contains("On-Device Linux"))
-        XCTAssertTrue(plain.contains("Alpine 3.25 + Codex (~71 MB)"))
-        XCTAssertTrue(plain.contains("~71 MB"))
+        XCTAssertTrue(plain.contains("Arch Linux + Codex (~380 MB)"))
+        XCTAssertTrue(plain.contains("~380 MB"))
 
         XCTAssertEqual(AppIconResolver.known(app: "Local Linux"), .glyph(BarGlyph.g(0xF0EC0)))
     }

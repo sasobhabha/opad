@@ -753,7 +753,6 @@
 		2BE3F7D7F4A9AF69BE282538 /* R22jFixTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = R22jFixTests.swift; sourceTree = "<group>"; };
 		2CA905F03EC7C8B5C527267D /* KeybindingsCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeybindingsCatalog.swift; sourceTree = "<group>"; };
 		2CB07B813575D2F55C992DEC /* LocalLinuxCompanionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalLinuxCompanionTests.swift; sourceTree = "<group>"; };
-		2D165FDA3E42621CFC2E9EBD /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 		2D821192B21B5ACF407799A0 /* ControlDriveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlDriveTests.swift; sourceTree = "<group>"; };
 		2F410897CDD6F3E5E003FE12 /* Panels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels.swift; sourceTree = "<group>"; };
 		305D0BD931453E39AAE42B0E /* AgentPairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPairing.swift; sourceTree = "<group>"; };
@@ -828,7 +827,7 @@
 		4EF2C086D8E6C043AE293AF9 /* TailscaleBridgePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TailscaleBridgePolicy.swift; sourceTree = "<group>"; };
 		501B103922CB09A053DA197E /* AuditFixIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditFixIntegrationTests.swift; sourceTree = "<group>"; };
 		503579CB9DA895CFBF46E1AD /* TerminalOnboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalOnboarding.swift; sourceTree = "<group>"; };
-		5202E1C97A9D03B3E74975D4 /* OPad.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = OPad.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5202E1C97A9D03B3E74975D4 /* OPad.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OPad.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		52936A601D815F30981074C2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		529DC2F75218E03AB8533ECF /* AgentBgPill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentBgPill.swift; sourceTree = "<group>"; };
 		536363F6D66EC58E3020B07A /* FilesBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilesBackend.swift; sourceTree = "<group>"; };
@@ -1142,6 +1141,7 @@
 		F435DC220ED50E8EC9DFBAD4 /* CoreTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CoreTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F43EF1E1099C8C9D8E8EE7F6 /* TinyEMUCore.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = TinyEMUCore.xcframework; path = Frameworks/TinyEMUCore.xcframework; sourceTree = "<group>"; };
 		F4B3226E2FF24D49880A4EFB /* R24oFixTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = R24oFixTests.swift; sourceTree = "<group>"; };
+		F4BF4BFA9C99DB2C2CBABB79 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 		F54D19385A5BE60B785A7B5F /* RemoteDisplaySpecTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDisplaySpecTests.swift; sourceTree = "<group>"; };
 		F5D761F54533D0FCBBCF7633 /* ScreenRecorderIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRecorderIntegrationTests.swift; sourceTree = "<group>"; };
 		F690D8BD9C536D126C1B0FB0 /* SavedWiFiTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedWiFiTests.swift; sourceTree = "<group>"; };
@@ -1339,6 +1339,15 @@
 			path = Tests;
 			sourceTree = "<group>";
 		};
+		455B79FC6DA080D5E3739AEC /* opad */ = {
+			isa = PBXGroup;
+			children = (
+				F4BF4BFA9C99DB2C2CBABB79 /* Config.xcconfig */,
+			);
+			name = opad;
+			path = .;
+			sourceTree = "<group>";
+		};
 		49274D855CE9BC58A74BCA30 /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -1511,15 +1520,6 @@
 			path = UITests;
 			sourceTree = "<group>";
 		};
-		96551B8367BD7539B4F61DFF /* OPad */ = {
-			isa = PBXGroup;
-			children = (
-				2D165FDA3E42621CFC2E9EBD /* Config.xcconfig */,
-			);
-			name = OPad;
-			path = .;
-			sourceTree = "<group>";
-		};
 		CF792941844A7F774384B367 /* AppIcons */ = {
 			isa = PBXGroup;
 			children = (
@@ -1672,7 +1672,7 @@
 				CF792941844A7F774384B367 /* AppIcons */,
 				D3CAE1555058F7B1C6BD6B93 /* AppTests */,
 				5CFB47DE9079FD0651DC5F3C /* Core */,
-				96551B8367BD7539B4F61DFF /* OPad */,
+				455B79FC6DA080D5E3739AEC /* opad */,
 				E354ADDA9D60FD1277540A67 /* Resources */,
 				DA2588651E54B9226142CF91 /* scripts */,
 				43C45D66E198FA2F904C80E0 /* Tests */,
@@ -1886,7 +1886,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1600;
+				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					390BA28D19A6B02ABEEE24C9 = {
 						TestTargetID = 83FC4348349E4E6934AD480C;
@@ -2682,7 +2682,10 @@
 				OPAD_WIFI_ENTITLEMENTS_NO = "";
 				OPAD_WIFI_ENTITLEMENTS_YES = App/OPad.entitlements;
 				OPAD_WIFI_SWIFT_FLAG_YES = "-DOPAD_MANAGED_WIFI";
-				OTHER_LDFLAGS = "$(inherited) $(OPAD_TSNET_LDFLAGS_$(OPAD_TSNET))";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"$(OPAD_TSNET_LDFLAGS_$(OPAD_TSNET))",
+				);
 				OTHER_SWIFT_FLAGS = "$(inherited) $(OPAD_WIFI_SWIFT_FLAG_$(OPAD_MANAGED_WIFI)) $(OPAD_TSNET_SWIFT_FLAG_$(OPAD_TSNET))";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -2711,11 +2714,12 @@
 		};
 		44603F0BF4C6E40E8ABEF42A /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 2D165FDA3E42621CFC2E9EBD /* Config.xcconfig */;
+			baseConfigurationReference = F4BF4BFA9C99DB2C2CBABB79 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(OPAD_WIFI_ENTITLEMENTS_$(OPAD_MANAGED_WIFI))";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 8PQR26VG3C;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(inherited)",
 					"\"Frameworks\"",
@@ -2824,7 +2828,10 @@
 				OPAD_WIFI_ENTITLEMENTS_NO = "";
 				OPAD_WIFI_ENTITLEMENTS_YES = App/OPad.entitlements;
 				OPAD_WIFI_SWIFT_FLAG_YES = "-DOPAD_MANAGED_WIFI";
-				OTHER_LDFLAGS = "$(inherited) $(OPAD_TSNET_LDFLAGS_$(OPAD_TSNET))";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"$(OPAD_TSNET_LDFLAGS_$(OPAD_TSNET))",
+				);
 				OTHER_SWIFT_FLAGS = "$(inherited) $(OPAD_WIFI_SWIFT_FLAG_$(OPAD_MANAGED_WIFI)) $(OPAD_TSNET_SWIFT_FLAG_$(OPAD_TSNET))";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -2891,11 +2898,12 @@
 		};
 		F4FC05E7FFEF62E6B11F0DAB /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 2D165FDA3E42621CFC2E9EBD /* Config.xcconfig */;
+			baseConfigurationReference = F4BF4BFA9C99DB2C2CBABB79 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(OPAD_WIFI_ENTITLEMENTS_$(OPAD_MANAGED_WIFI))";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 8PQR26VG3C;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(inherited)",
 					"\"Frameworks\"",
