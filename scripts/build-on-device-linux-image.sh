@@ -1141,15 +1141,19 @@ hostname -F /etc/hostname 2>/dev/null || true
 ldconfig 2>/dev/null || true
 
 # First boot only: initialize the Arch keyring so the user can `pacman -S` inside the VM.
+# This runs in the background: `pacman-key --init` takes minutes under emulation and, run in
+# the foreground, kept the console blank with no shell prompt until it finished.
 if [ ! -e /var/lib/pacman/.opad-keyring-ready ]; then
-  pacman-key --init >/dev/null 2>&1 || true
-  for _keyring in archlinuxriscv archlinux; do
-    if [ -f "/usr/share/pacman/keyrings/${_keyring}.gpg" ]; then
-      pacman-key --populate "$_keyring" >/dev/null 2>&1 || true
-    fi
-  done
-  mkdir -p /var/lib/pacman 2>/dev/null || true
-  touch /var/lib/pacman/.opad-keyring-ready 2>/dev/null || true
+  (
+    pacman-key --init >/dev/null 2>&1 || true
+    for _keyring in archlinuxriscv archlinux; do
+      if [ -f "/usr/share/pacman/keyrings/${_keyring}.gpg" ]; then
+        pacman-key --populate "$_keyring" >/dev/null 2>&1 || true
+      fi
+    done
+    mkdir -p /var/lib/pacman 2>/dev/null || true
+    touch /var/lib/pacman/.opad-keyring-ready 2>/dev/null || true
+  ) &
 fi
 
 mount -t 9p -o trans=virtio,version=9p2000.L,cache=loose /dev/root /workspace 2>/dev/null \

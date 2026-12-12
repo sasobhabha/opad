@@ -1,6 +1,7 @@
 import AVFoundation
 import BackgroundTasks
 import Foundation
+import os
 import Network
 import TinyEMUCore
 import UIKit
@@ -329,6 +330,9 @@ final class OnDeviceLinuxController: ObservableObject {
     private let backgroundKeeper = OnDeviceLinuxBackgroundKeeper()
     private var flushBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     private var installBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    private var installHeartbeat: Timer?
+    private var installStartedAt = Date()
+    private var didAttemptInterruptedInstallResume = false
     private var lastLoggedDownloadPhase = ""
     private var isBackgrounded = false
 
@@ -1142,17 +1146,41 @@ final class OnDeviceLinuxController: ObservableObject {
     /// lock suspends the process mid-unpack and iOS later kills it with no crash report.
     private func beginInstallLifetime() {
         guard installBackgroundTaskID == .invalid else { return }
+        installStartedAt = Date()
         UIApplication.shared.isIdleTimerDisabled = true
+        installHeartbeat?.invalidate()
+        installHeartbeat = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                let phase = Self.phaseLabel(self.downloadProgress.phase)
+                let freeMiB = os_proc_available_memory() / (1024 * 1024)
+                ServiceLog.write("on-device-linux install tick phase=\(phase) elapsed=\(Int(Date().timeIntervalSince(self.installStartedAt)))s headroom=\(freeMiB)MiB")
+            }
+        }
         installBackgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "opad.linux.install") { [weak self] in
             Task { @MainActor in self?.endInstallLifetime() }
         }
     }
 
     private func endInstallLifetime() {
+        installHeartbeat?.invalidate()
+        installHeartbeat = nil
         UIApplication.shared.isIdleTimerDisabled = false
         guard installBackgroundTaskID != .invalid else { return }
         UIApplication.shared.endBackgroundTask(installBackgroundTaskID)
         installBackgroundTaskID = .invalid
+    }
+
+    /// An install killed partway leaves a `.staging-*` dir behind; restart it at launch instead of
+    /// waiting for the user to tap Download again.
+    func resumeInterruptedInstall(documents: URL) {
+        guard !didAttemptInterruptedInstallResume, !isDownloading else { return }
+        didAttemptInterruptedInstallResume = true
+        let root = OnDeviceLinuxImageManager(documents: documents).linuxRoot
+        let entries = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        guard entries.contains(where: { $0.hasPrefix(".staging-") }) else { return }
+        ServiceLog.write("on-device-linux resuming interrupted install")
+        startDownload(documents: documents)
     }
 
     /// Removes staging dirs and half-written images left behind by an install that was killed.

@@ -3185,6 +3185,9 @@ final class ShellScene: UIResponder, UIWindowSceneDelegate {
     func sceneDidBecomeActive(_ scene: UIScene) {
         WaybarPower.shared.sceneActive(scene, true)
         (window as? ShellWindow)?.manager?.onDeviceLinux.handleDidBecomeActive()
+        if let manager = (window as? ShellWindow)?.manager {
+            manager.onDeviceLinux.resumeInterruptedInstall(documents: manager.documents)
+        }
         if ProcessInfo.processInfo.environment["OPAD_PARITY_LANDSCAPE"] == "1",
            let windowScene = scene as? UIWindowScene {
             windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
