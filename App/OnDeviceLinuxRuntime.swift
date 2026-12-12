@@ -328,6 +328,8 @@ final class OnDeviceLinuxController: ObservableObject {
     private var downloadTask: Task<Void, Never>?
     private let backgroundKeeper = OnDeviceLinuxBackgroundKeeper()
     private var flushBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    private var installBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    private var lastLoggedDownloadPhase = ""
     private var isBackgrounded = false
 
     // Multi-PTY loopback mux state (1 shared VM -> N independent bash PTYs)
@@ -1077,6 +1079,12 @@ final class OnDeviceLinuxController: ObservableObject {
         isDownloading = true
         downloadProgress = OnDeviceLinuxDownloadProgress(phase: .fetchingManifest, completedBytes: 0, totalBytes: 0)
 
+        discardAbandonedInstalls(documents: documents, profile: profile)
+        let started = Date()
+        lastLoggedDownloadPhase = "manifest"
+        beginInstallLifetime()
+        ServiceLog.write("on-device-linux download start profile=\(profile) manifest=\(targetURL.absoluteString)")
+
         downloadTask = Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 let installed = try await dl.downloadAndInstall(
@@ -1085,7 +1093,13 @@ final class OnDeviceLinuxController: ObservableObject {
                     profile: profile
                 ) { progress in
                     Task { @MainActor [weak self] in
-                        self?.downloadProgress = progress
+                        guard let self else { return }
+                        self.downloadProgress = progress
+                        let phase = Self.phaseLabel(progress.phase)
+                        if phase != self.lastLoggedDownloadPhase {
+                            self.lastLoggedDownloadPhase = phase
+                            ServiceLog.write("on-device-linux download phase=\(phase) elapsed=\(Int(Date().timeIntervalSince(started)))s")
+                        }
                     }
                 }
                 await MainActor.run { [weak self] in
@@ -1098,7 +1112,8 @@ final class OnDeviceLinuxController: ObservableObject {
                         completedBytes: self.downloadProgress.totalBytes,
                         totalBytes: self.downloadProgress.totalBytes
                     )
-                    ServiceLog.write("on-device-linux bundle installed profile=\(installed.profile)")
+                    self.endInstallLifetime()
+                    ServiceLog.write("on-device-linux bundle installed profile=\(installed.profile) elapsed=\(Int(Date().timeIntervalSince(started)))s")
                     onReady?(installed)
                 }
             } catch {
@@ -1107,6 +1122,7 @@ final class OnDeviceLinuxController: ObservableObject {
                     self.isDownloading = false
                     self.downloader = nil
                     self.downloadTask = nil
+                    self.endInstallLifetime()
                     if case OnDeviceLinuxDownloader.DownloadError.cancelled = error {
                         self.downloadProgress = OnDeviceLinuxDownloadProgress(phase: .cancelled, completedBytes: 0, totalBytes: 0)
                     } else {
@@ -1122,12 +1138,55 @@ final class OnDeviceLinuxController: ObservableObject {
         }
     }
 
+    /// A 377 MiB download plus a 16 GiB sparse unpack runs for minutes. Without this, a screen
+    /// lock suspends the process mid-unpack and iOS later kills it with no crash report.
+    private func beginInstallLifetime() {
+        guard installBackgroundTaskID == .invalid else { return }
+        UIApplication.shared.isIdleTimerDisabled = true
+        installBackgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "opad.linux.install") { [weak self] in
+            Task { @MainActor in self?.endInstallLifetime() }
+        }
+    }
+
+    private func endInstallLifetime() {
+        UIApplication.shared.isIdleTimerDisabled = false
+        guard installBackgroundTaskID != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(installBackgroundTaskID)
+        installBackgroundTaskID = .invalid
+    }
+
+    /// Removes staging dirs and half-written images left behind by an install that was killed.
+    private func discardAbandonedInstalls(documents: URL, profile: String) {
+        let fm = FileManager.default
+        let manager = OnDeviceLinuxImageManager(documents: documents)
+        for dir in [manager.linuxRoot, manager.profileDirectory(profile)] {
+            guard let entries = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { continue }
+            for entry in entries where entry.lastPathComponent.hasPrefix(".") {
+                try? fm.removeItem(at: entry)
+            }
+        }
+    }
+
+    private static func phaseLabel(_ phase: OnDeviceLinuxDownloadPhase) -> String {
+        switch phase {
+        case .idle: return "idle"
+        case .fetchingManifest: return "manifest"
+        case .downloading(let file, _, _): return "download \(file)"
+        case .verifying(let file): return "verify \(file)"
+        case .unpacking(let file): return "unpack \(file)"
+        case .ready: return "ready"
+        case .cancelled: return "cancelled"
+        case .failed(let message): return "failed \(message)"
+        }
+    }
+
     func cancelDownload() {
         downloader?.cancel()
         downloadTask?.cancel()
         downloader = nil
         downloadTask = nil
         isDownloading = false
+        endInstallLifetime()
         downloadProgress = OnDeviceLinuxDownloadProgress(phase: .cancelled, completedBytes: 0, totalBytes: 0)
     }
 
