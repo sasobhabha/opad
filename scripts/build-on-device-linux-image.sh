@@ -42,7 +42,8 @@ else
   CODEX_VERSION="${CODEX_VERSION:-0.177.1}"
 fi
 # Arch Linux RISC-V base plus codex needs more room than the old Alpine minirootfs.
-ROOTFS_SIZE="${ROOTFS_SIZE:-2G}"
+# 16G stays a sparse image (the added space is holes), so the compressed bundle barely grows.
+ROOTFS_SIZE="${ROOTFS_SIZE:-16G}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
