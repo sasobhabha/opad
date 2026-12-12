@@ -313,7 +313,11 @@ final class OnDeviceLinuxController: ObservableObject {
     private var muxBootstrapped = false
     private var pyFallbackSent = false
     @Published private(set) var activeMuxKind: OnDeviceLinuxMuxKind = .unknown
-    private var hvcBootBuffer = ""
+    /// Raw console bytes since the last reset. Kept as bytes so a multi-byte UTF-8 prompt
+    /// glyph (`❯` / `✗`) cannot be lost to a console read boundary.
+    private var hvcBootBytes: [UInt8] = []
+    /// Pokes the console with a newline if the guest's first prompt marker never arrives.
+    private var bootProbeTask: Task<Void, Never>?
     private var nextSessionID: UInt32 = 1
     private var sessions: [UInt32: TerminalSessionEntry] = [:]
     private var latestHosts: [Host] = []
@@ -508,7 +512,7 @@ final class OnDeviceLinuxController: ObservableObject {
         muxBootstrapped = false
         pyFallbackSent = false
         activeMuxKind = .unknown
-        hvcBootBuffer = ""
+        hvcBootBytes.removeAll()
 
         let broker = OnDeviceLinuxPTYBroker()
         let port = try broker.start()
@@ -562,6 +566,7 @@ final class OnDeviceLinuxController: ObservableObject {
             },
             onExit: { [weak self] code, err in
                 guard let self else { return }
+                self.cancelBootProbes()
                 self.muxReady = false
                 let pending = Array(self.sessions.values)
                 self.sessions.removeAll()
@@ -570,28 +575,79 @@ final class OnDeviceLinuxController: ObservableObject {
                 }
             }
         )
+        beginBootProbes()
+    }
+
+    /// Markers that mean the guest shell is ready for the PTY-mux bootstrap. The Omarchy prompt
+    /// is `~ ❯ ` and `~ ✗ ` after a failed command, so neither `$ ` nor `# ` is guaranteed.
+    private static let bootPromptMarkers: [[UInt8]] = [
+        Array("opad:".utf8),
+        Array("# ".utf8),
+        Array("$ ".utf8),
+        Array("❯".utf8),
+        Array("✗".utf8),
+    ]
+
+    private static func containsMarker(_ markers: [[UInt8]], in bytes: [UInt8]) -> Bool {
+        guard !bytes.isEmpty else { return false }
+        return bytes.withUnsafeBufferPointer { hay -> Bool in
+            guard let base = hay.baseAddress else { return false }
+            for marker in markers where !marker.isEmpty && marker.count <= hay.count {
+                let hit = marker.withUnsafeBufferPointer { needle -> Bool in
+                    guard let needleBase = needle.baseAddress else { return false }
+                    for start in 0...(hay.count - marker.count)
+                    where memcmp(base + start, needleBase, marker.count) == 0 {
+                        return true
+                    }
+                    return false
+                }
+                if hit { return true }
+            }
+            return false
+        }
+    }
+
+    /// TinyEMU boots in a few seconds. If the prompt marker is missed (or the shell prints a
+    /// glyph the detector does not know), poke the console so a fresh prompt is emitted and the
+    /// PTY-mux still starts, instead of leaving the terminal blank forever.
+    private func beginBootProbes() {
+        bootProbeTask?.cancel()
+        bootProbeTask = Task { @MainActor [weak self] in
+            for delay in [6, 6, 10, 15, 30] {
+                try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
+                guard let self, !Task.isCancelled, !self.muxBootstrapped else { return }
+                self.writeStdin([0x0A])
+                ServiceLog.write("on-device-linux boot probe: no prompt marker yet, sent newline")
+            }
+        }
+    }
+
+    private func cancelBootProbes() {
+        bootProbeTask?.cancel()
+        bootProbeTask = nil
     }
 
     private func handleHvcBootOutput(_ bytes: [UInt8], port: UInt16, token: String) {
         guard !muxReady else { return }
-        hvcBootBuffer += String(decoding: bytes, as: UTF8.self)
-        if hvcBootBuffer.count > 8192 {
-            hvcBootBuffer = String(hvcBootBuffer.suffix(4096))
+        hvcBootBytes.append(contentsOf: bytes)
+        if hvcBootBytes.count > 8192 {
+            hvcBootBytes.removeFirst(hvcBootBytes.count - 4096)
         }
         if !muxBootstrapped {
-            if hvcBootBuffer.contains("opad:") || hvcBootBuffer.contains("# ") || hvcBootBuffer.contains("$ ") || hvcBootBuffer.contains("❯") {
-                muxBootstrapped = true
-                hvcBootBuffer = ""
-                let cmd = OnDeviceLinuxProvisioner.bootstrapCommand(port: port, token: token)
-                writeStdin(Array(cmd.utf8))
-                ServiceLog.write("on-device-linux pty-mux stage1 bootstrap injected port=\(port)")
-            }
+            guard Self.containsMarker(Self.bootPromptMarkers, in: hvcBootBytes) else { return }
+            muxBootstrapped = true
+            cancelBootProbes()
+            hvcBootBytes.removeAll()
+            let cmd = OnDeviceLinuxProvisioner.bootstrapCommand(port: port, token: token)
+            writeStdin(Array(cmd.utf8))
+            ServiceLog.write("on-device-linux pty-mux stage1 bootstrap injected port=\(port)")
             return
         }
-        if activeMuxKind == .unknown && hvcBootBuffer.contains(OnDeviceLinuxProvisioner.nativeMuxMarker) {
+        let text = String(decoding: hvcBootBytes, as: UTF8.self)
+        if activeMuxKind == .unknown && text.contains(OnDeviceLinuxProvisioner.nativeMuxMarker) {
             activeMuxKind = .nativeC
             ServiceLog.write("on-device-linux active mux=C (/usr/local/bin/opad-pty-mux)")
-        } else if !pyFallbackSent && hvcBootBuffer.contains(OnDeviceLinuxProvisioner.pythonFallbackMarker) {
+        } else if !pyFallbackSent && text.contains(OnDeviceLinuxProvisioner.pythonFallbackMarker) {
             pyFallbackSent = true
             activeMuxKind = .pythonFallback
             let fallback = OnDeviceLinuxProvisioner.pythonFallbackBootstrapCommand(port: port, token: token)
@@ -829,7 +885,8 @@ final class OnDeviceLinuxController: ObservableObject {
         ptyBroker = nil
         muxReady = false
         muxBootstrapped = false
-        hvcBootBuffer = ""
+        hvcBootBytes.removeAll()
+        cancelBootProbes()
         let openSessions = Array(sessions.values)
         sessions.removeAll()
         stopVMOnly()
